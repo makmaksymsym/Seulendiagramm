@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Säulendiagramm-Werkstatt</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f6f8f4;
+    --grid: #dfe7df;
+    --surface: #ffffff;
+    --ink: #1c2840;
+    --ink-soft: #5a6679;
+    --line: #c9d3cb;
+    --accent: #1f4fd8;
+    --accent-ink: #ffffff;
+    --danger: #b3261e;
+    --focus: #e4572e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #141a24;
+      --grid: #1d2633;
+      --surface: #1b2230;
+      --ink: #e8edf5;
+      --ink-soft: #9aa7ba;
+      --line: #35415a;
+      --accent: #7fa2ff;
+      --accent-ink: #0f1626;
+      --danger: #ff8a80;
+      --focus: #ffa27a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    background-color: var(--paper);
+    /* Millimeterpapier */
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin: 0 0 8px;
+    font-weight: 800;
+  }
+  .lead { margin: 0 0 28px; color: var(--ink-soft); max-width: 56ch; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 420px minmax(0, 1fr); align-items: start; } }
+  .panel {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .panel + .panel { margin-top: 20px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; font-weight: 700; }
+  label.field { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; }
+  input {
+    font: inherit;
+    color: var(--ink);
+    background: transparent;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    width: 100%;
+    min-width: 0;
+  }
+  input:focus-visible, button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .table-scroll { overflow-x: auto; padding-bottom: 4px; }
+  table { border-collapse: separate; border-spacing: 6px; width: 100%; }
+  td { padding: 0; vertical-align: middle; }
+  td.rowlabel { min-width: 120px; }
+  td.cell { min-width: 96px; }
+  td.rowlabel input { font-weight: 700; }
+  td.cell input[type="number"] { text-align: center; }
+  td.cell input.cat { text-align: center; font-weight: 600; }
+  .del {
+    width: 100%;
+    font: inherit;
+    font-size: 0.8rem;
+    color: var(--danger);
+    background: transparent;
+    border: none;
+    padding: 4px;
+    cursor: pointer;
+    border-radius: 6px;
+  }
+  .del:hover { text-decoration: underline; }
+  .del:disabled { visibility: hidden; }
+  .btn {
+    font: inherit;
+    font-weight: 700;
+    border-radius: 8px;
+    padding: 10px 16px;
+    cursor: pointer;
+    border: 1.5px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+  }
+  .btn:hover { background: var(--grid); }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-size: 1.05rem;
+    padding: 14px 22px;
+    width: 100%;
+  }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .hint { font-size: 0.85rem; color: var(--ink-soft); margin: 10px 0 0; }
+  .chart-card { padding: 12px; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+  .status { min-height: 1.4em; font-size: 0.9rem; margin: 10px 0 0; color: var(--ink-soft); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Säulendiagramm-Werkstatt</h1>
+  <p class="lead">Titel eingeben, Tabelle ausfüllen und das Diagramm als PDF herunterladen.</p>
+
+  <div class="layout">
+    <div>
+      <section class="panel">
+        <label class="field" for="title">Titel</label>
+        <input id="title" type="text" value="Lieblingssport in der Klasse" autocomplete="off">
+      </section>
+
+      <section class="panel">
+        <h2>Tabelle</h2>
+        <div class="table-scroll">
+          <table id="tbl" aria-label="Datentabelle"></table>
+        </div>
+        <div class="actions">
+          <button class="btn" id="add" type="button">Spalte hinzufügen</button>
+        </div>
+        <p class="hint">Die linken Felder beschriften die Achsen. Zahlen mit Komma oder Punkt sind erlaubt.</p>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel chart-card">
+        <canvas id="chart" width="1000" height="700" role="img" aria-label="Säulendiagramm"></canvas>
+      </section>
+      <section class="panel">
+        <button class="btn primary" id="pdf" type="button">PDF herunterladen</button>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ---------- Daten ----------
+  var state = {
+    xLabel: "Sportart",
+    yLabel: "Personen (Stimmen)",
+    cats: ["Fußball", "Basketball", "Volleyball"],
+    vals: ["5", "6", "2"]
+  };
+  var COLORS = ["#e4572e", "#17a398", "#f2b134", "#3d5a98", "#8e5ea2", "#6a994e", "#d1495b", "#00798c"];
+  var FONT = '"Avenir Next", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif';
+
+  var tbl = document.getElementById("tbl");
+  var titleEl = document.getElementById("title");
+  var canvas = document.getElementById("chart");
+  var ctx = canvas.getContext("2d");
+  var statusEl = document.getElementById("status");
+
+  function num(s) {
+    var n = parseFloat(String(s).replace(",", "."));
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+  function fmt(n) {
+    return n.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+  }
+
+  // ---------- Tabelle aufbauen ----------
+  function buildTable() {
+    tbl.innerHTML = "";
+    var r1 = tbl.insertRow(), r2 = tbl.insertRow(), r3 = tbl.insertRow();
+
+    var c = r1.insertCell(); c.className = "rowlabel";
+    var xi = document.createElement("input");
+    xi.value = state.xLabel; xi.setAttribute("aria-label", "Beschriftung der Rubrik (x-Achse)");
+    xi.addEventListener("input", function () { state.xLabel = xi.value; draw(); });
+    c.appendChild(xi);
+
+    c = r2.insertCell(); c.className = "rowlabel";
+    var yi = document.createElement("input");
+    yi.value = state.yLabel; yi.setAttribute("aria-label", "Beschriftung der Werte (y-Achse)");
+    yi.addEventListener("input", function () { state.yLabel = yi.value; draw(); });
+    c.appendChild(yi);
+
+    r3.insertCell();
+
+    state.cats.forEach(function (cat, i) {
+      var a = r1.insertCell(); a.className = "cell";
+      var ci = document.createElement("input");
+      ci.className = "cat"; ci.value = cat; ci.setAttribute("aria-label", "Name Spalte " + (i + 1));
+      ci.addEventListener("input", function () { state.cats[i] = ci.value; draw(); });
+      a.appendChild(ci);
+
+      var b = r2.insertCell(); b.className = "cell";
+      var vi = document.createElement("input");
+      vi.type = "number"; vi.min = "0"; vi.step = "any"; vi.inputMode = "decimal";
+      vi.value = state.vals[i]; vi.setAttribute("aria-label", "Wert Spalte " + (i + 1));
+      vi.addEventListener("input", function () { state.vals[i] = vi.value; draw(); });
+      b.appendChild(vi);
+
+      var d = r3.insertCell();
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "del"; del.textContent = "Entfernen";
+      del.setAttribute("aria-label", "Spalte " + (i + 1) + " entfernen");
+      del.disabled = state.cats.length <= 1;
+      del.addEventListener("click", function () {
+        state.cats.splice(i, 1); state.vals.splice(i, 1);
+        buildTable(); draw();
+      });
+      d.appendChild(del);
+    });
+  }
+
+  document.getElementById("add").addEventListener("click", function () {
+    state.cats.push("Neu"); state.vals.push("1");
+    buildTable(); draw();
+    var inputs = tbl.querySelectorAll("input.cat");
+    var last = inputs[inputs.length - 1];
+    last.focus(); last.select();
+    last.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
+  // ---------- Diagramm zeichnen ----------
+  function niceStep(max) {
+    var rough = max / 5;
+    var pow = Math.pow(10, Math.floor(Math.log10(rough)));
+    var f = rough / pow;
+    var nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
+    return nf * pow;
+  }
+
+  function fit(text, maxW) {
+    if (ctx.measureText(text).width <= maxW) return text;
+    while (text.length > 1 && ctx.measureText(text + "…").width > maxW) text = text.slice(0, -1);
+    return text + "…";
+  }
+
+  function draw() {
+    var W = canvas.width, H = canvas.height;
+    var left = 120, right = 40, top = 50, bottom = 140;
+    var pw = W - left - right, ph = H - top - bottom;
+    var values = state.vals.map(num);
+    var max = Math.max.apply(null, values.concat([1]));
+    var step = niceStep(max);
+    var yMax = Math.ceil(max / step) * step;
+    if (yMax === max) yMax += step; // Platz für Beschriftung über der höchsten Säule
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = "middle";
+
+    // Gitterlinien + y-Beschriftung
+    ctx.font = "500 24px " + FONT;
+    for (var v = 0; v <= yMax + step / 1000; v += step) {
+      var y = top + ph - (v / yMax) * ph;
+      ctx.strokeStyle = v === 0 ? "#1c2840" : "#dfe5ec";
+      ctx.lineWidth = v === 0 ? 3 : 1.5;
+      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(W - right, y); ctx.stroke();
+      ctx.fillStyle = "#5a6679";
+      ctx.textAlign = "right";
+      ctx.fillText(fmt(v), left - 14, y);
+    }
+
+    // y-Achsentitel
+    ctx.save();
+    ctx.translate(30, top + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "#1c2840";
+    ctx.font = "700 26px " + FONT;
+    ctx.textAlign = "center";
+    ctx.fillText(fit(state.yLabel, ph), 0, 0);
+    ctx.restore();
+
+    // Säulen
+    var n = values.length, slot = pw / n;
+    var bw = Math.min(slot * 0.62, 170);
+    values.forEach(function (val, i) {
+      var cx = left + slot * i + slot / 2;
+      var h = (val / yMax) * ph;
+      var x = cx - bw / 2, y = top + ph - h;
+      ctx.fillStyle = COLORS[i % COLORS.length];
+      ctx.fillRect(x, y, bw, h);
+
+      ctx.fillStyle = "#1c2840";
+      ctx.font = "700 28px " + FONT;
+      ctx.textAlign = "center";
+      ctx.fillText(fmt(val), cx, y - 18);
+
+      ctx.font = "600 24px " + FONT;
+      ctx.fillText(fit(state.cats[i] || "", slot - 10), cx, top + ph + 32);
+    });
+
+    // x-Achsentitel
+    ctx.fillStyle = "#1c2840";
+    ctx.font = "700 26px " + FONT;
+    ctx.textAlign = "center";
+    ctx.fillText(fit(state.xLabel, pw), left + pw / 2, H - 36);
+
+    canvas.setAttribute("aria-label", "Säulendiagramm: " + state.cats.map(function (c, i) {
+      return c + " " + fmt(values[i]);
+    }).join(", "));
+  }
+
+  // ---------- PDF ----------
+  function fitPdf(doc, text, maxW) {
+    if (doc.getTextWidth(text) <= maxW) return text;
+    while (text.length > 1 && doc.getTextWidth(text + "…") > maxW) text = text.slice(0, -1);
+    return text + "…";
+  }
+
+  function makePdf() {
+    if (!window.jspdf) {
+      statusEl.textContent = "Die PDF-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.";
+      return;
+    }
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+    var margin = 20, cw = 210 - margin * 2, y = margin + 6;
+
+    // Titel
+    var title = titleEl.value.trim() || "Säulendiagramm";
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(22);
+    doc.setTextColor(28, 40, 64);
+    var lines = doc.splitTextToSize(title, cw);
+    doc.text(lines, margin, y);
+    y += lines.length * 9 + 8;
+
+    // Tabelle
+    var n = state.cats.length;
+    var labelW = Math.min(46, cw * 0.3);
+    var colW = (cw - labelW) / n;
+    var rowH = 11;
+    doc.setLineWidth(0.3);
+    doc.setDrawColor(150, 160, 175);
+    doc.setFontSize(n > 8 ? 9 : 11);
+
+    function cell(x, yy, w, text, bold, fill) {
+      if (fill) { doc.setFillColor(238, 242, 247); doc.rect(x, yy, w, rowH, "FD"); }
+      else doc.rect(x, yy, w, rowH);
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setTextColor(28, 40, 64);
+      doc.text(fitPdf(doc, text, w - 4), x + w / 2, yy + rowH / 2 + 1.4, { align: "center" });
+    }
+    cell(margin, y, labelW, state.xLabel, true, true);
+    cell(margin, y + rowH, labelW, state.yLabel, true, true);
+    for (var i = 0; i < n; i++) {
+      var x = margin + labelW + colW * i;
+      cell(x, y, colW, state.cats[i] || "", true, false);
+      cell(x, y + rowH, colW, fmt(num(state.vals[i])), false, false);
+    }
+    y += rowH * 2 + 12;
+
+    // Diagramm
+    var imgW = cw, imgH = cw * (canvas.height / canvas.width);
+    doc.addImage(canvas.toDataURL("image/png"), "PNG", margin, y, imgW, imgH);
+    doc.setDrawColor(201, 211, 203);
+    doc.rect(margin, y, imgW, imgH);
+
+    var name = title.toLowerCase()
+      .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "saeulendiagramm";
+    doc.save(name + ".pdf");
+    statusEl.textContent = "PDF wurde heruntergeladen: " + name + ".pdf";
+  }
+
+  document.getElementById("pdf").addEventListener("click", makePdf);
+  titleEl.addEventListener("input", function () { statusEl.textContent = ""; });
+
+  buildTable();
+  draw();
+})();
+</script>
+</body>
+</html>
